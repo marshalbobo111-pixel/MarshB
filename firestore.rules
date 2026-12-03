@@ -1,0 +1,183 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function currentRole() {
+      return signedIn() && exists(userPath(request.auth.uid))
+        ? get(userPath(request.auth.uid)).data.role
+        : null;
+    }
+
+    function isAdmin() {
+      return currentRole() == 'admin';
+    }
+
+    function isLandlord() {
+      return currentRole() == 'landlord';
+    }
+
+    function isRenter() {
+      return currentRole() == 'renter';
+    }
+
+    function validSlotTimes(data) {
+      return data.startTime is timestamp
+        && data.endTime is timestamp
+        && data.startTime > request.time
+        && data.endTime > data.startTime
+        && data.endTime.toMillis() - data.startTime.toMillis() >= 900000
+        && data.endTime.toMillis() - data.startTime.toMillis() <= 14400000;
+    }
+
+    function ownsListing(listingId) {
+      let listingPath = /databases/$(database)/documents/listings/$(listingId);
+      return signedIn()
+        && exists(listingPath)
+        && get(listingPath).data.landlordId == request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role in ['renter', 'landlord']
+        && request.resource.data.isVerified == false;
+      allow update: if isAdmin()
+        || (signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.isVerified == resource.data.isVerified);
+      allow delete: if isAdmin();
+
+      match /saved/{listingId} {
+        allow read, create, delete: if signedIn() && request.auth.uid == uid;
+        allow update: if false;
+      }
+    }
+
+    match /listings/{listingId} {
+      allow read: if true;
+      allow create: if isLandlord()
+        && request.resource.data.landlordId == request.auth.uid
+        && request.resource.data.propertyType in ['room', 'cottage', 'house', 'flat', 'apartment', 'townhouse'];
+      allow update: if isAdmin()
+        || (isLandlord()
+          && resource.data.landlordId == request.auth.uid
+          && request.resource.data.landlordId == resource.data.landlordId);
+      allow delete: if isAdmin()
+        || (isLandlord() && resource.data.landlordId == request.auth.uid);
+
+      match /slots/{slotId} {
+        allow read: if true;
+        allow create: if isLandlord()
+          && ownsListing(listingId)
+          && validSlotTimes(request.resource.data)
+          && request.resource.data.isBooked == false;
+        allow delete: if resource.data.isBooked == false
+          && (isAdmin() || (isLandlord() && ownsListing(listingId)));
+        allow update: if (isRenter() || (isLandlord() && ownsListing(listingId)))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isBooked'])
+          && request.resource.data.isBooked is bool
+          && ((request.resource.data.isBooked == true && resource.data.isBooked == false)
+            || (request.resource.data.isBooked == false && resource.data.isBooked == true));
+      }
+    }
+
+    match /bookings/{bookingId} {
+      allow read: if signedIn()
+        && (resource.data.renterId == request.auth.uid
+          || resource.data.landlordId == request.auth.uid
+          || isAdmin());
+      allow create: if isRenter()
+        && request.resource.data.renterId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.landlordId != request.auth.uid
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.status == 'active'
+        && existsAfter(/databases/$(database)/documents/listings/$(request.resource.data.listingId)/slots/$(request.resource.data.slotId))
+        && getAfter(/databases/$(database)/documents/listings/$(request.resource.data.listingId)/slots/$(request.resource.data.slotId)).data.isBooked == true
+        && getAfter(/databases/$(database)/documents/listings/$(request.resource.data.listingId)/slots/$(request.resource.data.slotId)).data.startTime == request.resource.data.slotStart
+        && getAfter(/databases/$(database)/documents/listings/$(request.resource.data.listingId)/slots/$(request.resource.data.slotId)).data.endTime == request.resource.data.slotEnd
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.landlordId
+          == request.resource.data.landlordId;
+      allow update: if isAdmin()
+        || (isLandlord()
+          && resource.data.landlordId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && ((request.resource.data.status == 'confirmed' && resource.data.status == 'pending')
+            || (request.resource.data.status == 'cancelled' && resource.data.status in ['pending', 'confirmed'])
+            || (request.resource.data.status == 'completed'
+              && resource.data.status == 'confirmed'
+              && resource.data.slotEnd <= request.time)))
+        || (isRenter()
+          && resource.data.renterId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && resource.data.status in ['pending', 'confirmed']
+          && request.resource.data.status == 'cancelled');
+      allow delete: if isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isRenter()
+        && request.resource.data.bookingId == reviewId
+        && request.resource.data.renterId == request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && get(/databases/$(database)/documents/bookings/$(reviewId)).data.renterId == request.auth.uid
+        && get(/databases/$(database)/documents/bookings/$(reviewId)).data.status == 'completed';
+      allow update, delete: if isAdmin();
+    }
+
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.keys().hasOnly([
+          'listingId', 'reporterId', 'reporterName', 'reason', 'status', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'listingId', 'reporterId', 'reason', 'status', 'createdAt'
+        ])
+        && request.resource.data.reason is string
+        && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'resolvedAt', 'resolvedBy', 'resolutionNote'
+        ])
+        && (
+          (resource.data.status == 'open'
+            && request.resource.data.status == 'resolved'
+            && request.resource.data.resolvedAt == request.time
+            && request.resource.data.resolvedBy == request.auth.uid
+            && request.resource.data.resolutionNote is string)
+          || (resource.data.status == 'resolved'
+            && request.resource.data.status == 'open'
+            && !('resolvedAt' in request.resource.data)
+            && !('resolvedBy' in request.resource.data)
+            && !('resolutionNote' in request.resource.data))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.userId is string
+        && request.resource.data.isRead == false;
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
+        && request.resource.data.isRead is bool;
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+  }
+}

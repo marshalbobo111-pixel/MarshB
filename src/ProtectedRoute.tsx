@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth, type UserRole } from './AuthContext'
+import LoadingSpinner from './components/LoadingSpinner'
 
 type ProtectedRouteProps = {
-  requiredRole: UserRole
+  requiredRole?: UserRole
   children: ReactNode
 }
 
@@ -12,8 +13,8 @@ function ProtectedRoute({ requiredRole, children }: ProtectedRouteProps) {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-green-50 px-4 text-green-800">
-        <p role="status" className="text-sm font-medium">Loading your account...</p>
+      <main className="grid min-h-[65vh] place-items-center px-4">
+        <LoadingSpinner label="Loading your account..." />
       </main>
     )
   }
@@ -22,8 +23,14 @@ function ProtectedRoute({ requiredRole, children }: ProtectedRouteProps) {
     return <Navigate to="/login" replace />
   }
 
-  if (profile.role !== requiredRole) {
-    return <Navigate to={profile.role === 'landlord' ? '/landlord' : '/renter'} replace />
+  if (requiredRole && profile.role !== requiredRole) {
+    const destination =
+      profile.role === 'admin'
+        ? '/admin'
+        : profile.role === 'landlord'
+          ? '/landlord'
+          : '/renter'
+    return <Navigate to={destination} replace />
   }
 
   return children

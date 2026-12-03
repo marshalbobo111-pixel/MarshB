@@ -8,15 +8,9 @@ import {
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { auth, db } from './firebase'
+import type { UserProfile } from './types'
 
-export type UserRole = 'renter' | 'landlord'
-
-export type UserProfile = {
-  fullName: string
-  phone: string
-  email: string
-  role: UserRole
-}
+export type { UserProfile, UserRole } from './types'
 
 type AuthContextValue = {
   user: User | null
@@ -34,12 +28,13 @@ function readUserProfile(data: Record<string, unknown>): UserProfile | null {
     typeof fullName !== 'string' ||
     typeof phone !== 'string' ||
     typeof email !== 'string' ||
-    (role !== 'renter' && role !== 'landlord')
+    (role !== 'renter' && role !== 'landlord' && role !== 'admin') ||
+    (data.isVerified !== undefined && typeof data.isVerified !== 'boolean')
   ) {
     return null
   }
 
-  return { fullName, phone, email, role }
+  return { fullName, phone, email, role, isVerified: data.isVerified === true }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

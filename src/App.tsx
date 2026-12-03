@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { AuthProvider, useAuth, type UserRole } from './AuthContext'
 import LandlordDashboard from './LandlordDashboard'
@@ -6,20 +6,50 @@ import Login from './Login'
 import ProtectedRoute from './ProtectedRoute'
 import RenterDashboard from './RenterDashboard'
 import Signup from './Signup'
+import PageLayout from './components/PageLayout'
+import LoadingSpinner from './components/LoadingSpinner'
+import ListingFormPage from './pages/ListingFormPage'
+import ManageSlotsPage from './pages/ManageSlotsPage'
+import BrowsePage from './pages/BrowsePage'
+import ListingDetailPage from './pages/ListingDetailPage'
+import AdminDashboardPage from './pages/AdminDashboardPage'
+import NotificationsPage from './pages/NotificationsPage'
+import NotFoundPage from './pages/NotFoundPage'
+import Landing from './pages/Landing'
 
 function dashboardPath(role: UserRole) {
+  if (role === 'admin') return '/admin'
   return role === 'landlord' ? '/landlord' : '/renter'
 }
 
 function PublicRoute({ children }: { children: ReactNode }) {
   const { user, profile, loading } = useAuth()
+  const location = useLocation()
 
   if (loading) {
     return <LoadingPage />
   }
 
   if (user && profile) {
-    return <Navigate to={dashboardPath(profile.role)} replace />
+    const requestedRole = new URLSearchParams(location.search).get('role')
+    if (
+      location.pathname === '/login' &&
+      (requestedRole === 'landlord' || requestedRole === 'renter') &&
+      profile.role !== requestedRole
+    ) {
+      return children
+    }
+
+    const state = location.state
+    const returnTo =
+      typeof state === 'object' &&
+      state !== null &&
+      'from' in state &&
+      typeof state.from === 'string' &&
+      state.from.startsWith('/')
+        ? state.from
+        : dashboardPath(profile.role)
+    return <Navigate to={returnTo} replace />
   }
 
   return children
@@ -27,8 +57,8 @@ function PublicRoute({ children }: { children: ReactNode }) {
 
 function LoadingPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-green-50 px-4 text-green-800">
-      <p role="status" className="text-sm font-medium">Loading your account...</p>
+    <main className="grid min-h-[65vh] place-items-center px-4">
+      <LoadingSpinner label="Loading your account..." />
     </main>
   )
 }
@@ -38,11 +68,12 @@ function AppRoutes() {
     <Routes>
       <Route
         path="/"
-        element={
-          <PublicRoute>
-            <Signup />
-          </PublicRoute>
-        }
+        element={<PublicRoute><Landing /></PublicRoute>}
+      />
+      <Route path="/browse" element={<BrowsePage />} />
+      <Route
+        path="/signup"
+        element={<PublicRoute><Signup /></PublicRoute>}
       />
       <Route
         path="/login"
@@ -52,11 +83,36 @@ function AppRoutes() {
           </PublicRoute>
         }
       />
+      <Route path="/listings/:id" element={<ListingDetailPage />} />
       <Route
         path="/landlord"
         element={
           <ProtectedRoute requiredRole="landlord">
             <LandlordDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/landlord/listings/new"
+        element={
+          <ProtectedRoute requiredRole="landlord">
+            <ListingFormPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/landlord/listings/:id/edit"
+        element={
+          <ProtectedRoute requiredRole="landlord">
+            <ListingFormPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/landlord/listings/:id/slots"
+        element={
+          <ProtectedRoute requiredRole="landlord">
+            <ManageSlotsPage />
           </ProtectedRoute>
         }
       />
@@ -68,7 +124,23 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute requiredRole="admin">
+            <AdminDashboardPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/notifications"
+        element={
+          <ProtectedRoute>
+            <NotificationsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )
 }
@@ -77,7 +149,9 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <AppRoutes />
+        <PageLayout>
+          <AppRoutes />
+        </PageLayout>
       </BrowserRouter>
     </AuthProvider>
   )

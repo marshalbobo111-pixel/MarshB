@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react'
-import { signInWithEmailAndPassword } from 'firebase/auth'
-import { Link } from 'react-router-dom'
-import { auth } from './firebase'
+import { signInWithEmailAndPassword, signOut } from 'firebase/auth'
+import { doc, getDoc } from 'firebase/firestore'
+import { Link, useSearchParams } from 'react-router-dom'
+import { auth, db } from './firebase'
+import type { UserRole } from './types'
 
 function getLoginErrorMessage(error: unknown) {
   if (typeof error === 'object' && error !== null && 'code' in error) {
@@ -26,6 +28,12 @@ function getLoginErrorMessage(error: unknown) {
 }
 
 function Login() {
+  const [searchParams] = useSearchParams()
+  const requestedRoleValue = searchParams.get('role')
+  const requestedRole =
+    requestedRoleValue === 'landlord' || requestedRoleValue === 'renter'
+      ? requestedRoleValue
+      : null
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
@@ -37,7 +45,28 @@ function Login() {
     setSubmitting(true)
 
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password)
+      const credential = await signInWithEmailAndPassword(auth, email.trim(), password)
+      const profileSnapshot = await getDoc(doc(db, 'users', credential.user.uid))
+      const profileRole = profileSnapshot.exists() ? profileSnapshot.data().role : null
+      const actualRole: UserRole | null =
+        profileRole === 'renter' || profileRole === 'landlord' || profileRole === 'admin'
+          ? profileRole
+          : null
+
+      if (!actualRole) {
+        await signOut(auth)
+        setErrorMessage('Your account profile is missing. Please contact support.')
+        setSubmitting(false)
+        return
+      }
+
+      if (requestedRole && actualRole !== requestedRole) {
+        await signOut(auth)
+        const roleName = actualRole === 'admin' ? 'admin' : actualRole
+        setErrorMessage(`This account is registered as a ${roleName}. Use the ${roleName} login.`)
+        setSubmitting(false)
+        return
+      }
       setSubmitting(false)
     } catch (error: unknown) {
       setErrorMessage(getLoginErrorMessage(error))
@@ -46,10 +75,24 @@ function Login() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-green-50 px-4 py-10">
-      <section className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg shadow-green-950/5 sm:p-8">
+    <main className="mx-auto grid min-h-[calc(100vh-12rem)] max-w-6xl grid-cols-1 items-stretch px-4 py-8 sm:px-6 md:grid-cols-2 md:py-12">
+      <aside
+        aria-label="Welcome to Mukoma Rent"
+        className="relative hidden min-h-[620px] overflow-hidden rounded-l-3xl bg-cover bg-center md:block"
+        style={{ backgroundImage: "linear-gradient(145deg, rgba(5,46,22,.86), rgba(6,78,59,.55)), url('https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1200&q=85')" }}
+      >
+        <div className="absolute inset-0 bg-gradient-to-t from-green-950/50 via-transparent to-transparent" />
+        <div className="relative flex h-full flex-col justify-end p-10 text-white lg:p-14">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-200">Mukoma Rent</p>
+          <h2 className="mt-4 max-w-md text-4xl font-semibold leading-tight">Your next chapter starts with feeling at home.</h2>
+          <p className="mt-4 max-w-sm text-sm leading-6 text-white/80">A simpler way for Zimbabwean renters and landlords to find each other.</p>
+        </div>
+      </aside>
+      <section className="fade-up mx-auto w-full max-w-md self-center rounded-2xl border border-white/80 bg-white/85 p-6 shadow-2xl shadow-green-950/10 backdrop-blur-xl sm:p-8 md:max-w-none md:rounded-l-none md:rounded-r-3xl md:p-10">
         <p className="text-sm font-semibold text-green-700">Mukoma Rent</p>
-        <h1 className="mt-2 text-2xl font-bold text-green-950">Welcome back</h1>
+        <h1 className="mt-2 text-2xl font-bold text-green-950">
+          {requestedRole ? `Log in as a ${requestedRole}` : 'Welcome back'}
+        </h1>
         <p className="mt-2 text-sm text-gray-600">Log in to manage your rentals and viewings.</p>
 
         <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
@@ -94,7 +137,7 @@ function Login() {
 
         <p className="mt-6 text-center text-sm text-gray-600">
           New to Mukoma Rent?{' '}
-          <Link to="/" className="font-semibold text-green-700 hover:text-green-800">
+          <Link to="/signup" className="font-semibold text-green-700 hover:text-green-800">
             Create an account
           </Link>
         </p>

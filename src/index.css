@@ -1,2 +1,208 @@
 @import "tailwindcss";
 
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid #15803d;
+  outline-offset: 3px;
+}
+
+main :is(section, article, li, details, aside, div, button, p).rounded-xl.bg-white {
+  border: 1px solid rgb(255 255 255 / 78%);
+  border-radius: 1rem;
+  background-color: rgb(255 255 255 / 82%);
+  box-shadow: 0 12px 34px rgb(20 83 45 / 7%);
+  backdrop-filter: blur(14px);
+}
+
+button[class~="bg-green-600"],
+button[class~="bg-green-700"],
+a[class~="bg-green-600"],
+a[class~="bg-green-700"] {
+  background-image: linear-gradient(110deg, #16a34a, #10b981);
+  box-shadow: 0 6px 18px rgb(16 185 129 / 18%);
+  transition: transform 180ms ease, box-shadow 220ms ease, filter 220ms ease;
+}
+
+button[class~="bg-green-600"]:hover,
+button[class~="bg-green-700"]:hover,
+a[class~="bg-green-600"]:hover,
+a[class~="bg-green-700"]:hover {
+  filter: saturate(1.08);
+  box-shadow: 0 9px 24px rgb(16 185 129 / 28%);
+  transform: translateY(-1px);
+}
+
+button[class~="bg-green-600"]:active,
+button[class~="bg-green-700"]:active,
+a[class~="bg-green-600"]:active,
+a[class~="bg-green-700"]:active {
+  transform: scale(0.98);
+}
+
+.animated-blob {
+  will-change: transform;
+  animation: blob-drift 29s ease-in-out infinite alternate;
+}
+
+.blob-teal {
+  animation-duration: 36s;
+  animation-delay: -9s;
+}
+
+.blob-emerald {
+  animation-duration: 25s;
+  animation-delay: -14s;
+}
+
+.blob-amber {
+  animation-duration: 32s;
+  animation-delay: -5s;
+}
+
+.float-icon {
+  animation: icon-float 27s ease-in-out infinite;
+}
+
+.float-key {
+  animation-duration: 33s;
+  animation-delay: -12s;
+}
+
+.float-pin {
+  animation-duration: 24s;
+  animation-delay: -7s;
+}
+
+.page-transition {
+  animation: page-fade-up 260ms ease-out both;
+}
+
+.fade-up {
+  animation: page-fade-up 760ms cubic-bezier(0.2, 0.7, 0.25, 1) both;
+}
+
+.fade-up-delay-1 {
+  animation-delay: 120ms;
+}
+
+.fade-up-delay-2 {
+  animation-delay: 230ms;
+}
+
+.hero-photo {
+  transition: opacity 1400ms ease-in-out;
+}
+
+.value-card {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 700ms ease, transform 700ms ease, box-shadow 220ms ease;
+}
+
+.value-card.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.value-card:hover {
+  box-shadow: 0 16px 34px rgb(20 83 45 / 12%);
+  transform: translateY(-5px);
+}
+
+@keyframes blob-drift {
+  0% {
+    transform: translate3d(-2%, 1%, 0) scale(0.96);
+  }
+  50% {
+    transform: translate3d(5%, -4%, 0) scale(1.04);
+  }
+  100% {
+    transform: translate3d(-1%, 5%, 0) scale(1);
+  }
+}
+
+@keyframes icon-float {
+  0%,
+  100% {
+    opacity: 0.1;
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    opacity: 0.16;
+    transform: translate3d(0, -18px, 0);
+  }
+}
+
+@keyframes page-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .animated-blob,
+  .float-icon,
+  .page-transition,
+  .fade-up {
+    animation: none !important;
+  }
+
+  .hero-photo {
+    transition: none !important;
+  }
+
+  .value-card {
+    opacity: 1;
+    transform: none;
+  }
+
+  .value-card:hover,
+  button[class~="bg-green-600"]:hover,
+  button[class~="bg-green-700"]:hover,
+  a[class~="bg-green-600"]:hover,
+  a[class~="bg-green-700"]:hover,
+  button[class~="bg-green-600"]:active,
+  button[class~="bg-green-700"]:active,
+  a[class~="bg-green-600"]:active,
+  a[class~="bg-green-700"]:active {
+    transform: none;
+  }
+}
+
