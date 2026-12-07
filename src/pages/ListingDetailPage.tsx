@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   addDoc,
   collection,
@@ -19,10 +19,16 @@ import useSavedListings from '../hooks/useSavedListings'
 import { db } from '../firebase'
 import { formatDateTime, formatMoney } from '../lib/format'
 import { createNotification } from '../lib/notify'
+import { buildWhatsAppLink, formatZimPhone } from '../lib/phone'
 import type { Listing, Review, ViewingSlot } from '../types'
 import ListingImage from '../components/ListingImage'
-import BackButton from '../components/BackButton'
 import LoadingSpinner from '../components/LoadingSpinner'
+import PageHeader from '../components/PageHeader'
+import EmptyState from '../components/EmptyState'
+import { Icon } from '../components/Icon'
+import ConfirmDialog from '../components/ConfirmDialog'
+import { displayCity } from '../lib/locations'
+import { getPropertyTypeLabel } from '../lib/propertyTypes'
 
 function ListingDetailPage() {
   const { id } = useParams()
@@ -47,6 +53,7 @@ function ListingDetailPage() {
   const [errorMessage, setErrorMessage] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
   const [adminBusy, setAdminBusy] = useState(false)
+  const [confirmAdminDelete, setConfirmAdminDelete] = useState(false)
   const selectedSlotRef = useRef('')
   const bookingInProgressRef = useRef(false)
   const slots = slotState.listingId === id ? slotState.slots : []
@@ -88,7 +95,12 @@ function ListingDetailPage() {
       (snapshot) => {
         const available = snapshot.docs
           .map((item) => ({ id: item.id, ...item.data() }) as ViewingSlot)
-          .filter((slot) => !slot.isBooked && slot.startTime.toMillis() > Date.now())
+          .filter((slot) =>
+            !slot.isBooked
+            && slot.startTime.toMillis() > Date.now()
+            && (slot.endTime.toMillis() - slot.startTime.toMillis()) <= 7200000
+            && (slot.endTime.toMillis() - slot.startTime.toMillis()) >= 1800000
+          )
           .sort((left, right) => left.startTime.toMillis() - right.startTime.toMillis())
         if (selectedSlotRef.current && !available.some((slot) => slot.id === selectedSlotRef.current)) {
           selectedSlotRef.current = ''
@@ -128,12 +140,20 @@ function ListingDetailPage() {
     )
   }, [listing])
 
-  const phoneDigits = useMemo(() => listing?.landlordPhone.replace(/\D/g, '') ?? '', [listing])
+  const formattedPhone = listing?.landlordPhone ? formatZimPhone(listing.landlordPhone) : null
+  const whatsappUrl = listing?.landlordPhone && listing
+    ? buildWhatsAppLink(listing.landlordPhone, listing.title, window.location.href)
+    : null
   const detailPhotoThumbs = listing?.photos.map(
     (photo, index) => listing.photoThumbs?.[index] ?? photo,
   ) ?? []
+  const mapAddress = listing
+    ? user && listing.streetAddress
+      ? `${listing.streetAddress}, ${listing.suburb}, ${displayCity(listing.city)}, Zimbabwe`
+      : `${listing.suburb}, ${displayCity(listing.city)}, Zimbabwe`
+    : ''
   const mapUrl = listing
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${listing.suburb}, ${listing.city}, Zimbabwe`)}`
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapAddress)}`
     : ''
 
   async function bookViewing() {
@@ -260,8 +280,8 @@ function ListingDetailPage() {
     }
   }
 
-  async function handleAdminDelete() {
-    if (!listing || !window.confirm(`Permanently delete "${listing.title}"?`)) return
+  async function handleAdminDelete(): Promise<boolean> {
+    if (!listing) return false
     setAdminBusy(true)
     setErrorMessage('')
     try {
@@ -269,23 +289,21 @@ function ListingDetailPage() {
       await Promise.all(slotsSnapshot.docs.map((slot) => deleteDoc(slot.ref)))
       await deleteDoc(doc(db, 'listings', listing.id))
       navigate('/admin', { replace: true })
+      return true
     } catch (error) {
       console.error('Unable to delete listing.', error)
       setErrorMessage('Unable to delete this listing. Please try again.')
+      return false
+    } finally {
       setAdminBusy(false)
     }
   }
 
-  if (loading) return <main className="grid min-h-[55vh] place-items-center px-4 py-12"><LoadingSpinner label="Loading home details..." /></main>
-  const detailFallback = profile?.role === 'admin'
-    ? '/admin'
-    : profile?.role === 'landlord'
-      ? '/landlord'
-      : '/browse'
+  if (loading) return <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6"><PageHeader icon="home" title="Opening this home" subtitle="Just a moment while we get the details." /><div className="grid min-h-[35vh] place-items-center"><LoadingSpinner label="Loading home details..." /></div></main>
 
-  if (!listing) return <main className="mx-auto max-w-4xl px-4 py-12"><BackButton fallbackTo={detailFallback} /><p role="alert" className="rounded-xl bg-white p-6 text-center text-gray-700">{errorMessage || 'This home could not be found.'}</p></main>
+  if (!listing) return <main className="mx-auto max-w-4xl px-4 py-12"><PageHeader icon="home" title="We couldn’t find this home" subtitle="It may have been removed or the link may be out of date." /><p role="alert" className="rounded-xl bg-white p-6 text-center text-gray-700">{errorMessage || 'This home could not be found.'}</p></main>
   if (listing.status !== 'active' && !isOwner && profile?.role !== 'admin') {
-    return <main className="mx-auto max-w-4xl px-4 py-12"><BackButton fallbackTo={detailFallback} /><p className="rounded-xl bg-white p-6 text-center text-gray-700">This home is no longer available.</p></main>
+    return <main className="mx-auto max-w-4xl px-4 py-12"><PageHeader icon="home" title="This home isn’t available" subtitle="It may already have been rented or hidden by the landlord." /><p className="rounded-xl bg-white p-6 text-center text-gray-700">You can head back and look at other homes.</p></main>
   }
 
   return (
@@ -297,28 +315,31 @@ function ListingDetailPage() {
             <div className="flex flex-wrap gap-2">
               <Link to="/admin" className="rounded-lg border border-amber-300 px-3 py-2 text-sm font-semibold text-amber-900">Back to admin dashboard</Link>
               <button type="button" disabled={adminBusy} onClick={handleAdminVisibility} className="rounded-lg bg-amber-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{listing.status === 'hidden' ? 'Show listing' : 'Hide listing'}</button>
-              <button type="button" disabled={adminBusy} onClick={handleAdminDelete} className="rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">Delete listing</button>
+              <button type="button" disabled={adminBusy} onClick={() => setConfirmAdminDelete(true)} className="min-h-11 rounded-xl border border-red-300 px-4 text-sm font-semibold text-red-800 disabled:opacity-50">Delete listing</button>
             </div>
           </div>
         </div>
-      ) : (
-        <BackButton fallbackTo={detailFallback} />
-      )}
+      ) : null}
+      <PageHeader
+        icon="home"
+        title={listing.title}
+        subtitle={`A closer look at this home in ${listing.suburb}, ${displayCity(listing.city)}.`}
+      />
       {errorMessage && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage}</p>}
       {successMessage && <p role="status" className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">{successMessage}</p>}
       {savedError && <p role="alert" className="mt-3 text-sm text-red-700">{savedError}</p>}
 
       <section className="mt-5 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         <div>
-          <div className="overflow-hidden rounded-xl bg-white">
+          <div className="overflow-hidden rounded-2xl border border-green-100 bg-white shadow-sm">
             {listing.photos[activePhotoIndex] ? (
               <ListingImage
-                src={listing.photos[activePhotoIndex]}
+                src={listing.photoMediums?.[activePhotoIndex] ?? listing.photos[activePhotoIndex]}
                 alt={listing.title}
                 eager={activePhotoIndex === 0}
                 className="rounded-xl"
               />
-            ) : <div className="grid aspect-[4/3] place-items-center text-gray-500">No photos</div>}
+            ) : <div className="grid aspect-[4/3] place-items-center text-slate-600">No photos have been added yet.</div>}
           </div>
           {listing.photos.length > 1 && (
             <div className="mt-3 flex gap-2 overflow-x-auto">
@@ -331,35 +352,64 @@ function ListingDetailPage() {
           )}
         </div>
 
-        <aside className="rounded-xl bg-white p-5 shadow-sm sm:p-6">
+        <aside className="rounded-2xl border border-green-100 bg-white p-5 shadow-sm sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm capitalize text-green-700">{listing.propertyType}</p>
-              <h1 className="mt-1 text-2xl font-bold text-green-950">{listing.title}</h1>
-              <p className="mt-1 text-sm text-gray-600">{listing.suburb}, {listing.city}</p>
+              <p className="text-sm text-green-700">{getPropertyTypeLabel(listing.propertyType)}</p>
+              <p className="mt-1 text-sm text-slate-600">{listing.suburb}, {displayCity(listing.city)}</p>
             </div>
             {(!user || profile?.role === 'renter') && (
-              <button type="button" aria-pressed={user ? savedIds.has(listing.id) : false} onClick={handleSaveListing} className="rounded-lg border border-green-200 px-3 py-2 text-sm font-semibold text-green-800">
+              <button type="button" aria-pressed={user ? savedIds.has(listing.id) : false} onClick={handleSaveListing} className="min-h-11 rounded-xl border border-green-200 px-4 text-sm font-semibold text-green-900">
                 {user && savedIds.has(listing.id) ? '♥ Saved' : '♡ Save'}
               </button>
             )}
           </div>
 
-          <p className="mt-5 text-2xl font-bold text-green-800">{formatMoney(listing.rentAmount, listing.currency)}<span className="ml-1 text-sm font-normal text-gray-500">/ month</span></p>
-          <div className="mt-4 grid grid-cols-3 gap-2 rounded-lg bg-green-50 p-3 text-center text-sm text-green-950">
-            <span>{listing.bedrooms} bed</span><span>{listing.bathrooms} bath</span><span className="capitalize">{listing.propertyType}</span>
+          <p className="mt-5 text-2xl font-bold text-green-900">{formatMoney(listing.rentAmount, listing.currency)}<span className="ml-1 text-sm font-semibold text-slate-600">per month</span></p>
+          <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-green-50 p-3 text-center text-sm font-medium text-green-950">
+            <span>{listing.bedrooms} bed</span><span>{listing.bathrooms} bath</span><span>{getPropertyTypeLabel(listing.propertyType)}</span>
           </div>
           {listing.depositAmount > 0 && <p className="mt-4 text-sm text-gray-700">Deposit: <strong>{formatMoney(listing.depositAmount, listing.currency)}</strong></p>}
-          {listing.description && <p className="mt-4 whitespace-pre-line text-sm leading-6 text-gray-700">{listing.description}</p>}
-          {listing.rules && <div className="mt-4"><h2 className="font-semibold text-green-950">House rules</h2><p className="mt-1 whitespace-pre-line text-sm text-gray-600">{listing.rules}</p></div>}
+          {listing.description && <p className="mt-4 whitespace-pre-line text-base leading-relaxed text-slate-700">{listing.description}</p>}
+          {listing.rules && <div className="mt-4"><h2 className="font-semibold text-green-950">House rules</h2><p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-700">{listing.rules}</p></div>}
 
           <div className="mt-5 border-t border-gray-100 pt-4">
-            <p className="font-semibold text-gray-900">{listing.landlordName}</p>
+            <h2 className="font-semibold text-green-950">Where is it?</h2>
+            <p className="mt-2 text-sm text-slate-700">{listing.suburb}, {displayCity(listing.city)}</p>
+            {listing.streetAddress && user ? (
+              <div className="mt-1 text-sm text-slate-700">
+                <p>{listing.streetAddress}</p>
+                {listing.landmark && <p className="mt-1 text-slate-600">Nearby: {listing.landmark}</p>}
+              </div>
+            ) : listing.streetAddress && !user ? (
+              <p className="mt-2 text-sm text-gray-600">
+                <Link to="/login" state={{ from: `/listings/${listing.id}` }} className="font-semibold text-green-700 hover:underline">
+                  Log in to see the full address
+                </Link>
+              </p>
+            ) : (
+              <p className="mt-1 text-sm text-slate-600">The landlord hasn’t added a street address yet.</p>
+            )}
+          </div>
+
+          <div className="mt-5 border-t border-gray-100 pt-4">
+            <p className="font-semibold text-green-950">{listing.landlordName}</p>
             {listing.landlordVerified === true && <span className="mt-1 inline-block rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-800">Verified landlord</span>}
             <div className="mt-3 flex flex-wrap gap-2">
-              <a href={mapUrl} target="_blank" rel="noreferrer" className="rounded-lg border border-green-200 px-3 py-2 text-xs font-semibold text-green-800">Open in Google Maps</a>
-              <a href={`https://wa.me/${phoneDigits}`} target="_blank" rel="noreferrer" className="rounded-lg border border-green-200 px-3 py-2 text-xs font-semibold text-green-800">Contact on WhatsApp</a>
+              <a href={mapUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-xl border border-green-200 px-4 text-sm font-semibold text-green-900">Open in Google Maps</a>
+              {isOwner ? (
+                <button type="button" disabled className="min-h-11 cursor-not-allowed rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600">
+                  This is your listing
+                </button>
+              ) : whatsappUrl ? (
+                <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-xl bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800">
+                  Contact on WhatsApp
+                </a>
+              ) : (
+                <p className="self-center text-sm text-slate-700">The landlord hasn’t added a contact number yet.</p>
+              )}
             </div>
+            {formattedPhone && <p className="mt-2 text-sm text-gray-600">Call or message: <a className="font-medium text-green-800" href={`tel:${formattedPhone.replace(/\s/g, '')}`}>{formattedPhone}</a></p>}
           </div>
 
           {profile?.role === 'renter' && !isOwner && (
@@ -370,7 +420,7 @@ function ListingDetailPage() {
               ) : slotsError ? (
                 <p role="alert" className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{slotsError}</p>
               ) : slots.length === 0 ? (
-                <p className="mt-2 text-sm text-gray-600">No future viewing slots are available yet.</p>
+                <div className="mt-3"><EmptyState icon="calendar" title="No viewing times just yet" description="Check back soon, or message the landlord to ask when you can visit." /></div>
               ) : (
                 <>
                   <label className="mt-2 block text-sm text-gray-700">
@@ -418,12 +468,18 @@ function ListingDetailPage() {
             <ul className="mt-4 space-y-3">
               {reviews.map((review) => (
                 <li key={review.id} className="rounded-xl bg-white p-4">
-                  <div className="flex justify-between gap-2"><p className="font-semibold text-gray-900">{review.renterName}</p><span className="text-sm text-amber-700">{review.rating}/5 ★</span></div>
+                  <div className="flex justify-between gap-2">
+                    <p className="font-semibold text-gray-900">{review.renterName}</p>
+                    <span className="flex items-center gap-1 text-sm text-amber-700">
+                      {review.rating}/5
+                      <Icon name="star" size={14} filled />
+                    </span>
+                  </div>
                   <p className="mt-2 text-sm text-gray-600">{review.comment}</p>
                 </li>
               ))}
             </ul>
-          ) : <p className="mt-3 rounded-xl bg-white p-4 text-sm text-gray-600">Completed renters can leave the first review.</p>}
+          ) : <div className="mt-3"><EmptyState icon="key" title="No reviews just yet" description="Renters can leave a review after they’ve completed a viewing." /></div>}
         </div>
 
         <div className="rounded-xl bg-white p-5">
@@ -446,6 +502,19 @@ function ListingDetailPage() {
           )}
         </div>
       </section>
+      {confirmAdminDelete && (
+        <ConfirmDialog
+          title={`Delete “${listing.title}”?`}
+          description="This will also remove its viewing times. This action can’t be undone."
+          confirmLabel="Delete listing"
+          destructive
+          busy={adminBusy}
+          onCancel={() => setConfirmAdminDelete(false)}
+          onConfirm={async () => {
+            if (await handleAdminDelete()) setConfirmAdminDelete(false)
+          }}
+        />
+      )}
     </main>
   )
 }

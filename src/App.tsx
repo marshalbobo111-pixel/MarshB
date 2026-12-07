@@ -1,21 +1,22 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import type { ReactNode } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { AuthProvider, useAuth, type UserRole } from './AuthContext'
-import LandlordDashboard from './LandlordDashboard'
 import Login from './Login'
 import ProtectedRoute from './ProtectedRoute'
-import RenterDashboard from './RenterDashboard'
 import Signup from './Signup'
 import PageLayout from './components/PageLayout'
 import LoadingSpinner from './components/LoadingSpinner'
-import ListingFormPage from './pages/ListingFormPage'
-import ManageSlotsPage from './pages/ManageSlotsPage'
 import BrowsePage from './pages/BrowsePage'
-import ListingDetailPage from './pages/ListingDetailPage'
-import AdminDashboardPage from './pages/AdminDashboardPage'
-import NotificationsPage from './pages/NotificationsPage'
-import NotFoundPage from './pages/NotFoundPage'
 import Landing from './pages/Landing'
+
+const LandlordDashboard = lazy(() => import('./LandlordDashboard'))
+const RenterDashboard = lazy(() => import('./RenterDashboard'))
+const ListingFormPage = lazy(() => import('./pages/ListingFormPage'))
+const ManageSlotsPage = lazy(() => import('./pages/ManageSlotsPage'))
+const ListingDetailPage = lazy(() => import('./pages/ListingDetailPage'))
+const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'))
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 
 function dashboardPath(role: UserRole) {
   if (role === 'admin') return '/admin'
@@ -26,7 +27,7 @@ function PublicRoute({ children }: { children: ReactNode }) {
   const { user, profile, loading } = useAuth()
   const location = useLocation()
 
-  if (loading) {
+  if (loading && location.pathname !== '/' && location.pathname !== '/browse') {
     return <LoadingPage />
   }
 
@@ -41,7 +42,7 @@ function PublicRoute({ children }: { children: ReactNode }) {
     }
 
     const state = location.state
-    const returnTo =
+    const requestedPath =
       typeof state === 'object' &&
       state !== null &&
       'from' in state &&
@@ -49,10 +50,21 @@ function PublicRoute({ children }: { children: ReactNode }) {
       state.from.startsWith('/')
         ? state.from
         : dashboardPath(profile.role)
+    const returnTo = requestedPath.split(/[?#]/, 1)[0] === '/browse' && profile.role !== 'renter'
+      ? dashboardPath(profile.role)
+      : requestedPath
     return <Navigate to={returnTo} replace />
   }
 
   return children
+}
+
+function BrowseRoute() {
+  const { user, profile, loading } = useAuth()
+  if (loading) return <LoadingPage />
+  if (user && profile?.role === 'landlord') return <Navigate to="/landlord" replace />
+  if (user && profile?.role === 'admin') return <Navigate to="/admin" replace />
+  return <BrowsePage />
 }
 
 function LoadingPage() {
@@ -63,14 +75,47 @@ function LoadingPage() {
   )
 }
 
+function ScrollManager() {
+  const location = useLocation()
+  const navigationType = useNavigationType()
+  const positions = useRef(new Map<string, number>())
+
+  useEffect(() => {
+    const previousRestoration = window.history.scrollRestoration
+    window.history.scrollRestoration = 'manual'
+    return () => {
+      window.history.scrollRestoration = previousRestoration
+    }
+  }, [])
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const position = navigationType === 'POP' ? positions.current.get(location.key) ?? 0 : 0
+      window.scrollTo({ top: position, behavior: 'instant' })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [location.key, navigationType])
+
+  useEffect(() => {
+    function savePosition() {
+      positions.current.set(location.key, window.scrollY)
+    }
+    window.addEventListener('scroll', savePosition, { passive: true })
+    return () => window.removeEventListener('scroll', savePosition)
+  }, [location.key])
+
+  return null
+}
+
 function AppRoutes() {
   return (
-    <Routes>
+    <Suspense fallback={<LoadingPage />}>
+      <Routes>
       <Route
         path="/"
         element={<PublicRoute><Landing /></PublicRoute>}
       />
-      <Route path="/browse" element={<BrowsePage />} />
+      <Route path="/browse" element={<BrowseRoute />} />
       <Route
         path="/signup"
         element={<PublicRoute><Signup /></PublicRoute>}
@@ -141,7 +186,8 @@ function AppRoutes() {
         }
       />
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   )
 }
 
@@ -149,6 +195,7 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <ScrollManager />
         <PageLayout>
           <AppRoutes />
         </PageLayout>

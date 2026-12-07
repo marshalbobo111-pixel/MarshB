@@ -19,6 +19,12 @@ import { formatDateTime, formatMoney } from '../lib/format'
 import type { Listing, ListingReport, UserProfile } from '../types'
 import ListingImage from '../components/ListingImage'
 import LoadingSpinner from '../components/LoadingSpinner'
+import EmptyState from '../components/EmptyState'
+import PageHeader from '../components/PageHeader'
+import StatusBadge from '../components/StatusBadge'
+import ConfirmDialog from '../components/ConfirmDialog'
+import { displayCity } from '../lib/locations'
+import { getPropertyTypeLabel } from '../lib/propertyTypes'
 
 type AdminTab = 'landlords' | 'reports' | 'listings'
 type LandlordRow = UserProfile & { id: string }
@@ -36,6 +42,7 @@ function AdminDashboardPage() {
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
   const [busyId, setBusyId] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<Listing | null>(null)
   const [resolvingReport, setResolvingReport] = useState<ListingReport | null>(null)
   const [resolutionNote, setResolutionNote] = useState('')
   const [resolutionMode, setResolutionMode] = useState<'resolve' | 'hide'>('resolve')
@@ -158,16 +165,17 @@ function AdminDashboardPage() {
   }
 
   async function deleteListing(listing: Listing) {
-    if (!window.confirm(`Permanently delete "${listing.title}"?`)) return
     setBusyId(listing.id)
     setErrorMessage('')
     try {
       const slots = await getDocs(collection(db, 'listings', listing.id, 'slots'))
       await Promise.all(slots.docs.map((slot) => deleteDoc(slot.ref)))
       await deleteDoc(doc(db, 'listings', listing.id))
+      return true
     } catch (error) {
       console.error('Unable to delete listing.', error)
       setErrorMessage('Unable to delete this listing.')
+      return false
     } finally {
       setBusyId('')
     }
@@ -199,10 +207,12 @@ function AdminDashboardPage() {
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <header>
-        <p className="text-sm font-semibold text-green-700">Platform management</p>
-        <h1 className="mt-1 text-2xl font-bold text-green-950">Admin dashboard</h1>
-      </header>
+      <PageHeader
+        icon="shield"
+        title="Admin dashboard"
+        subtitle="Review landlord accounts, reports and listings."
+        eyebrow="Platform management"
+      />
       <div className="mt-6 flex gap-2 overflow-x-auto border-b border-green-100" role="tablist" aria-label="Admin dashboard">
         {tabs.map((tab) => (
           <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => selectTab(tab.id)} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === tab.id ? 'border-green-600 text-green-800' : 'border-transparent text-gray-500'}`}>
@@ -216,16 +226,14 @@ function AdminDashboardPage() {
       ) : (
         <section className="mt-5">
           {activeTab === 'landlords' && (
-            landlords.length === 0 ? <p className="rounded-xl bg-white p-6 text-sm text-gray-600">No landlord accounts found.</p> : (
+            landlords.length === 0 ? <EmptyState icon="home" title="No landlord accounts yet" description="Landlord accounts will appear here when someone signs up to let a home." /> : (
               <ul className="space-y-3">
                 {landlords.map((landlord) => (
                   <li key={landlord.id} className="flex flex-col gap-3 rounded-xl bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="font-semibold text-green-950">{landlord.fullName}</p>
                       <p className="text-sm text-gray-600">{landlord.email} · {landlord.phone}</p>
-                      <span className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-medium ${landlord.isVerified ? 'bg-green-50 text-green-800' : 'bg-gray-100 text-gray-600'}`}>
-                        {landlord.isVerified ? 'Verified' : 'Not verified'}
-                      </span>
+                      <span className="mt-2 inline-block"><StatusBadge status={landlord.isVerified ? 'verified' : 'unverified'} /></span>
                     </div>
                     <button type="button" disabled={busyId === landlord.id} onClick={() => toggleVerification(landlord)} className="rounded-lg border border-green-200 px-4 py-2 text-sm font-semibold text-green-800 hover:bg-green-50 disabled:opacity-50">
                       {landlord.isVerified ? 'Unverify' : 'Verify'}
@@ -241,7 +249,7 @@ function AdminDashboardPage() {
               <section>
                 <h2 className="font-semibold text-green-950">Open reports ({reports.filter((report) => report.status === 'open').length})</h2>
                 {reports.filter((report) => report.status === 'open').length === 0 ? (
-                  <p className="mt-3 rounded-xl bg-white p-5 text-sm text-gray-600">No open reports.</p>
+                  <div className="mt-3"><EmptyState icon="key" title="No open reports" description="There’s nothing waiting for review right now." /></div>
                 ) : (
                   <ul className="mt-3 space-y-3">
                     {reports.filter((report) => report.status === 'open').map((report) => (
@@ -249,6 +257,7 @@ function AdminDashboardPage() {
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                           <div>
                             <Link to={`/listings/${report.listingId}`} className="font-semibold text-green-800 hover:underline">Open reported listing</Link>
+                            <span className="ml-2 inline-flex"><StatusBadge status="open" /></span>
                             <p className="mt-1 text-sm text-gray-700">{report.reason}</p>
                             <p className="mt-1 text-xs text-gray-500">Reported by {report.reporterName || 'A user'} · {formatDateTime(report.createdAt)}</p>
                           </div>
@@ -268,7 +277,7 @@ function AdminDashboardPage() {
                   Resolved reports ({reports.filter((report) => report.status === 'resolved').length})
                 </summary>
                 {reports.filter((report) => report.status === 'resolved').length === 0 ? (
-                  <p className="mt-3 text-sm text-gray-600">No resolved reports.</p>
+                  <p className="mt-3 text-sm text-gray-600">No reports have been resolved yet.</p>
                 ) : (
                   <ul className="mt-3 space-y-3">
                     {reports.filter((report) => report.status === 'resolved').map((report) => (
@@ -276,6 +285,7 @@ function AdminDashboardPage() {
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                           <div>
                             <Link to={`/listings/${report.listingId}`} className="font-semibold text-green-800 hover:underline">Open reported listing</Link>
+                            <span className="ml-2 inline-flex"><StatusBadge status="resolved" /></span>
                             <p className="mt-1 text-sm text-gray-700">{report.reason}</p>
                             <p className="mt-1 text-xs text-gray-500">Reported by {report.reporterName || 'A user'} · {formatDateTime(report.createdAt)}</p>
                             <p className="mt-2 text-sm text-gray-600">Resolution: {report.resolutionNote || 'No note added.'}</p>
@@ -292,7 +302,7 @@ function AdminDashboardPage() {
           )}
 
           {activeTab === 'listings' && (
-            listings.length === 0 ? <p className="rounded-xl bg-white p-6 text-sm text-gray-600">No listings found.</p> : (
+            listings.length === 0 ? <EmptyState icon="home" title="No listings yet" description="Listings from landlords will show up here." /> : (
               <ul className="space-y-3">
                 {listings.map((listing) => (
                   <li key={listing.id} className="flex flex-col gap-3 rounded-xl bg-white p-4 sm:flex-row sm:items-center">
@@ -301,14 +311,16 @@ function AdminDashboardPage() {
                     </Link>
                     <div className="min-w-0 flex-1">
                       <Link to={`/listings/${listing.id}`} className="font-semibold text-green-800 hover:underline">{listing.title}</Link>
-                      <p className="text-sm text-gray-600">{listing.suburb}, {listing.city} · {listing.landlordName}</p>
-                      <p className="text-sm text-gray-700">{formatMoney(listing.rentAmount, listing.currency)} · <span className="capitalize">{listing.status}</span></p>
+                      <p className="text-sm text-gray-600">{listing.suburb}, {displayCity(listing.city)} · {listing.landlordName}</p>
+                      <p className="mt-1 text-sm text-slate-600">{getPropertyTypeLabel(listing.propertyType)}</p>
+                      <p className="mt-1 text-sm text-gray-700">{formatMoney(listing.rentAmount, listing.currency)}</p>
+                      <span className="mt-2 inline-block"><StatusBadge status={listing.status} /></span>
                     </div>
                     <div className="flex gap-2">
                       <button type="button" disabled={busyId === listing.id} onClick={() => hideListing(listing)} className="rounded-lg border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-800 disabled:opacity-50">
                         {listing.status === 'hidden' ? 'Show' : 'Hide'}
                       </button>
-                      <button type="button" disabled={busyId === listing.id} onClick={() => deleteListing(listing)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50">Delete</button>
+                      <button type="button" disabled={busyId === listing.id} onClick={() => setDeleteTarget(listing)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50">Delete</button>
                     </div>
                   </li>
                 ))}
@@ -344,6 +356,20 @@ function AdminDashboardPage() {
             </div>
           </form>
         </div>
+      )}
+      {deleteTarget && (
+        <ConfirmDialog
+          title={`Delete “${deleteTarget.title}”?`}
+          description="This will also remove its viewing times. This action can’t be undone."
+          cancelLabel="Keep listing"
+          confirmLabel="Delete listing"
+          destructive
+          busy={busyId === deleteTarget.id}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={async () => {
+            if (await deleteListing(deleteTarget)) setDeleteTarget(null)
+          }}
+        />
       )}
     </main>
   )

@@ -1,9 +1,15 @@
-export const MIN_SLOT_DURATION_MINUTES = 15
-export const MAX_SLOT_DURATION_MINUTES = 240
+export const MIN_SLOT_MINUTES = 30
+export const MAX_SLOT_MINUTES = 120
 
 export type SlotRange = {
   start: Date
   end: Date
+}
+
+export function formatSlotLength(durationMinutes: number): string {
+  const hours = Math.round((durationMinutes / 60) * 10) / 10
+  const label = Number.isInteger(hours) ? String(hours) : hours.toFixed(1)
+  return `${label} ${hours === 1 || hours === 0.5 ? 'hour' : 'hours'}`
 }
 
 export function validateSlotRange(
@@ -16,19 +22,22 @@ export function validateSlotRange(
     return 'Choose a valid date and time.'
   }
   if (start.getTime() <= now) {
-    return 'Viewing slots must be in the future.'
+    return 'Choose a future time for this viewing.'
   }
   if (end.getTime() <= start.getTime()) {
     return 'The end time must be after the start time.'
   }
 
   const durationMinutes = (end.getTime() - start.getTime()) / 60_000
-  if (durationMinutes < MIN_SLOT_DURATION_MINUTES || durationMinutes > MAX_SLOT_DURATION_MINUTES) {
-    return `Each slot must be between ${MIN_SLOT_DURATION_MINUTES} and ${MAX_SLOT_DURATION_MINUTES} minutes.`
+  if (durationMinutes < MIN_SLOT_MINUTES) {
+    return 'A viewing slot must be at least half an hour long.'
+  }
+  if (durationMinutes > MAX_SLOT_MINUTES) {
+    return 'A single viewing slot can be at most 2 hours long. If someone needs more time, they can book the next slot as well.'
   }
 
   const overlaps = existingRanges.some((range) =>
     start.getTime() < range.end.getTime() && range.start.getTime() < end.getTime(),
   )
-  return overlaps ? 'This slot overlaps with an existing slot.' : null
+  return overlaps ? 'This viewing overlaps another slot. Choose a different time.' : null
 }

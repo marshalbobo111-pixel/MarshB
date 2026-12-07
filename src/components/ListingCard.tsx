@@ -1,7 +1,11 @@
 import { Link } from 'react-router-dom'
 import { formatMoney } from '../lib/format'
 import type { Listing } from '../types'
+import { Icon } from './Icon'
 import ListingImage from './ListingImage'
+import StatusBadge from './StatusBadge'
+import { displayCity } from '../lib/locations'
+import { getPropertyTypeLabel } from '../lib/propertyTypes'
 
 type ListingCardProps = {
   listing: Listing
@@ -11,6 +15,7 @@ type ListingCardProps = {
   onToggleSaved?: (listing: Listing) => void
   onStatusChange?: (listing: Listing, status: Listing['status']) => void
   onDelete?: (listing: Listing) => void
+  animationDelay?: number
 }
 
 function ListingCard({
@@ -21,9 +26,10 @@ function ListingCard({
   onToggleSaved,
   onStatusChange,
   onDelete,
+  animationDelay = 0,
 }: ListingCardProps) {
   return (
-    <article className="group overflow-hidden rounded-2xl border border-white/80 bg-white/80 shadow-md shadow-green-950/5 backdrop-blur-md transition duration-300 hover:-translate-y-1 hover:shadow-xl">
+    <article style={{ animationDelay: `${animationDelay}ms` }} className="fade-up group relative overflow-hidden rounded-2xl border border-green-100 bg-white shadow-sm shadow-green-950/5 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-emerald-950/10">
       <Link to={`/listings/${listing.id}`} className="block overflow-hidden">
         <div className="relative overflow-hidden">
           <ListingImage src={listing.photoThumbs?.[0] ?? listing.photos[0]} alt={listing.title} className="transition-transform duration-300 group-hover:scale-105" />
@@ -37,35 +43,39 @@ function ListingCard({
       <div className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <Link to={`/listings/${listing.id}`} className="font-semibold text-green-950 hover:text-green-700">
+            <Link to={`/listings/${listing.id}`} className="font-semibold text-green-950 after:absolute after:inset-0 after:z-[1] after:rounded-2xl after:content-[''] hover:text-green-700 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-green-700">
               {listing.title}
             </Link>
-            <p className="mt-1 text-sm text-gray-600">{listing.suburb}, {listing.city}</p>
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600"><Icon name="map-pin" size={15} />{listing.suburb}, {displayCity(listing.city)}</p>
           </div>
-          <span className="rounded-full bg-green-50 px-2.5 py-1 text-xs font-medium capitalize text-green-800">{listing.status}</span>
+          <StatusBadge status={listing.status} />
         </div>
-        <p className="mt-3 font-semibold text-green-800">{formatMoney(listing.rentAmount, listing.currency)}<span className="ml-1 text-xs font-normal text-gray-500">/ month</span></p>
-        <p className="mt-1 text-xs text-gray-500">{listing.bedrooms} bedroom{listing.bedrooms === 1 ? '' : 's'} · <span className="capitalize">{listing.propertyType}</span></p>
+        <p className="mt-3 text-lg font-bold text-green-900">{formatMoney(listing.rentAmount, listing.currency)}<span className="ml-1 text-sm font-medium text-slate-600">per month</span></p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-3 py-1.5 text-xs font-medium text-green-950"><Icon name="bed" size={15} />{listing.bedrooms} bedroom{listing.bedrooms === 1 ? '' : 's'}</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-950"><Icon name="bath" size={15} />{listing.bathrooms} bathroom{listing.bathrooms === 1 ? '' : 's'}</span>
+          <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700">{getPropertyTypeLabel(listing.propertyType)}</span>
+        </div>
 
         {ownerActions && (
-          <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-4">
-            <Link to={`/landlord/listings/${listing.id}/edit`} className="rounded-lg border border-green-200 px-3 py-2 text-xs font-semibold text-green-800 hover:bg-green-50">Edit</Link>
-            <Link to={`/landlord/listings/${listing.id}/slots`} className="rounded-lg border border-green-200 px-3 py-2 text-xs font-semibold text-green-800 hover:bg-green-50">Manage slots</Link>
+          <div className="relative z-10 mt-4 flex flex-wrap gap-2 border-t border-green-100 pt-4">
+            <Link to={`/landlord/listings/${listing.id}/edit`} className="inline-flex min-h-11 items-center rounded-xl border border-green-200 px-3 text-sm font-semibold text-green-900 hover:bg-green-50">Edit</Link>
+            <Link to={`/landlord/listings/${listing.id}/slots`} className="inline-flex min-h-11 items-center rounded-xl border border-green-200 px-3 text-sm font-semibold text-green-900 hover:bg-green-50">Manage slots</Link>
             {listing.status !== 'rented' && (
               <button
                 type="button"
                 onClick={() => onStatusChange?.(listing, listing.status === 'hidden' ? 'active' : 'hidden')}
-                className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 {listing.status === 'hidden' ? 'Show' : 'Hide'}
               </button>
             )}
             {listing.status !== 'rented' && (
-              <button type="button" onClick={() => onStatusChange?.(listing, 'rented')} className="rounded-lg border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50">
+              <button type="button" onClick={() => onStatusChange?.(listing, 'rented')} className="inline-flex min-h-11 items-center rounded-xl border border-amber-200 px-3 text-sm font-semibold text-amber-900 hover:bg-amber-50">
                 Mark rented
               </button>
             )}
-            <button type="button" onClick={() => onDelete?.(listing)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">
+            <button type="button" onClick={() => onDelete?.(listing)} className="inline-flex min-h-11 items-center rounded-xl border border-red-200 px-3 text-sm font-semibold text-red-800 hover:bg-red-50">
               Delete
             </button>
           </div>
@@ -75,8 +85,8 @@ function ListingCard({
             type="button"
             aria-pressed={isSaved}
             onClick={() => onToggleSaved(listing)}
-            className={`mt-4 rounded-lg border px-3 py-2 text-sm font-semibold ${
-              isSaved ? 'border-green-600 bg-green-50 text-green-800' : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+            className={`relative z-10 mt-4 inline-flex min-h-11 items-center rounded-xl border px-4 text-sm font-semibold ${
+              isSaved ? 'border-green-600 bg-green-50 text-green-900' : 'border-slate-200 text-slate-800 hover:bg-slate-50'
             }`}
           >
             {isSaved ? '♥ Saved' : '♡ Save listing'}

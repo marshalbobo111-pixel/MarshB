@@ -32,8 +32,8 @@ service cloud.firestore {
         && data.endTime is timestamp
         && data.startTime > request.time
         && data.endTime > data.startTime
-        && data.endTime.toMillis() - data.startTime.toMillis() >= 900000
-        && data.endTime.toMillis() - data.startTime.toMillis() <= 14400000;
+        && data.endTime.toMillis() - data.startTime.toMillis() >= 1800000
+        && data.endTime.toMillis() - data.startTime.toMillis() <= 7200000;
     }
 
     function ownsListing(listingId) {
@@ -41,6 +41,13 @@ service cloud.firestore {
       return signedIn()
         && exists(listingPath)
         && get(listingPath).data.landlordId == request.auth.uid;
+    }
+
+    function validListingAddress(data, allowMissingAddress) {
+      return ((allowMissingAddress && !('streetAddress' in data))
+        || (('streetAddress' in data)
+          && data.streetAddress is string
+          && data.streetAddress.size() > 0));
     }
 
     match /users/{uid} {
@@ -54,7 +61,11 @@ service cloud.firestore {
           && request.auth.uid == uid
           && request.resource.data.role == resource.data.role
           && request.resource.data.isVerified == resource.data.isVerified);
-      allow delete: if isAdmin();
+      allow delete: if isAdmin()
+        || (signedIn()
+          && resource.data.status in ['pending', 'confirmed', 'cancelled']
+          && (resource.data.renterId == request.auth.uid
+            || resource.data.landlordId == request.auth.uid));
 
       match /saved/{listingId} {
         allow read, create, delete: if signedIn() && request.auth.uid == uid;
@@ -66,11 +77,13 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isLandlord()
         && request.resource.data.landlordId == request.auth.uid
-        && request.resource.data.propertyType in ['room', 'cottage', 'house', 'flat', 'apartment', 'townhouse'];
+        && validListingAddress(request.resource.data, false)
+        && request.resource.data.propertyType in ['room', 'cottage', 'house', 'flat', 'apartment', 'townhouse', 'boarding_house'];
       allow update: if isAdmin()
         || (isLandlord()
           && resource.data.landlordId == request.auth.uid
-          && request.resource.data.landlordId == resource.data.landlordId);
+          && request.resource.data.landlordId == resource.data.landlordId
+          && validListingAddress(request.resource.data, true));
       allow delete: if isAdmin()
         || (isLandlord() && resource.data.landlordId == request.auth.uid);
 

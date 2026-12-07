@@ -10,29 +10,32 @@ import {
 } from 'firebase/firestore'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../AuthContext'
-import BackButton from '../components/BackButton'
 import LoadingSpinner from '../components/LoadingSpinner'
+import EmptyState from '../components/EmptyState'
+import PageHeader from '../components/PageHeader'
+import { Icon } from '../components/Icon'
 import { db } from '../firebase'
 import { formatDateTime } from '../lib/format'
 import type { UserNotification, UserRole } from '../types'
 
 function getNotificationPath(notification: UserNotification, role: UserRole | undefined): string {
+  const safeHome = role === 'landlord' ? '/landlord' : role === 'admin' ? '/admin' : '/browse'
   switch (notification.type) {
     case 'viewing_requested':
-      return role === 'landlord' ? '/landlord?tab=requests' : '/browse'
+      return role === 'landlord' ? '/landlord?tab=requests' : safeHome
     case 'viewing_confirmed':
     case 'viewing_declined':
     case 'viewing_cancelled':
     case 'viewing_completed':
-      return role === 'renter' ? '/renter?tab=viewings' : '/browse'
+      return role === 'renter' ? '/renter?tab=viewings' : safeHome
     case 'review_left':
-      return role === 'landlord' ? '/landlord?tab=reviews' : '/browse'
+      return role === 'landlord' ? '/landlord?tab=reviews' : safeHome
     case 'report':
-      return role === 'admin' ? '/admin?tab=reports' : '/browse'
+      return role === 'admin' ? '/admin?tab=reports' : safeHome
     default:
       return notification.link.startsWith('/') && !notification.link.startsWith('//')
         ? notification.link
-        : '/browse'
+        : safeHome
   }
 }
 
@@ -97,31 +100,27 @@ function NotificationsPage() {
   }
 
   const unreadCount = notifications.filter((notification) => !notification.isRead).length
-  const dashboardPath = profile?.role === 'admin'
-    ? '/admin'
-    : profile?.role === 'landlord'
-      ? '/landlord'
-      : '/renter'
-
   return (
     <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
-      <BackButton fallbackTo={dashboardPath} />
-      <header className="flex items-end justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-green-700">Updates</p>
-          <h1 className="mt-1 text-2xl font-bold text-green-950">Notifications</h1>
-          <p className="mt-1 text-sm text-gray-600">{unreadCount} unread</p>
-        </div>
-        <button type="button" disabled={saving || unreadCount === 0} onClick={markAllAsRead} className="rounded-lg border border-green-200 px-3 py-2 text-sm font-semibold text-green-800 hover:bg-green-50 disabled:opacity-50">
-          {saving ? 'Updating...' : 'Mark all as read'}
-        </button>
-      </header>
+      <PageHeader
+        icon="bell"
+        title="Notifications"
+        subtitle={`${unreadCount} unread · You’ll find your latest updates here.`}
+        eyebrow="Updates"
+        action={
+          <button type="button" disabled={saving || unreadCount === 0} onClick={markAllAsRead} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-green-200 bg-white px-4 text-sm font-semibold text-green-900 hover:bg-green-50 disabled:opacity-50">
+            {saving ? 'Updating…' : 'Mark all as read'}
+          </button>
+        }
+      />
 
       {errorMessage && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage}</p>}
       {loading ? (
         <LoadingSpinner label="Loading notifications..." className="justify-center py-10" />
       ) : notifications.length === 0 ? (
-        <p className="mt-5 rounded-xl bg-white p-8 text-center text-sm text-gray-600">You’re all caught up. New updates will appear here.</p>
+        <div className="mt-5">
+          <EmptyState icon="key" title="You’re all caught up" description="New updates will appear here when there’s something to share." />
+        </div>
       ) : (
         <ul className="mt-5 space-y-3">
           {notifications.map((notification) => (
@@ -129,15 +128,18 @@ function NotificationsPage() {
               <button
                 type="button"
                 onClick={() => openNotification(notification)}
-                className={`w-full rounded-xl border p-4 text-left transition hover:border-green-200 ${
-                  notification.isRead ? 'border-gray-100 bg-white' : 'border-green-200 bg-green-50'
+                className={`w-full rounded-2xl border p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-md ${
+                  notification.isRead ? 'border-green-100 bg-white' : 'border-green-200 bg-white'
                 }`}
               >
                 <span className="flex items-start justify-between gap-3">
-                  <span className="text-sm text-gray-800">{notification.message}</span>
-                  {!notification.isRead && <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-green-600" aria-label="Unread" />}
+                  <span className="flex items-start gap-3">
+                    <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${notification.isRead ? 'bg-slate-100 text-slate-700' : 'bg-green-50 text-green-800'}`}><Icon name="bell" size={17} /></span>
+                    <span className="text-base leading-relaxed text-slate-800">{notification.message}</span>
+                  </span>
+                  {!notification.isRead && <span className="mt-1 shrink-0 rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-900">New</span>}
                 </span>
-                <span className="mt-2 block text-xs text-gray-500">{formatDateTime(notification.createdAt)}</span>
+                <span className="mt-3 block pl-12 text-sm text-slate-600">{formatDateTime(notification.createdAt)}</span>
               </button>
             </li>
           ))}

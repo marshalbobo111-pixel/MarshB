@@ -1,4 +1,6 @@
 import type { Timestamp } from 'firebase/firestore'
+import type { PropertyType } from './lib/propertyTypes'
+export type { PropertyType } from './lib/propertyTypes'
 
 export type UserRole = 'renter' | 'landlord' | 'admin'
 export type SignupRole = Exclude<UserRole, 'admin'>
@@ -13,14 +15,13 @@ export type UserProfile = {
 }
 
 export type ListingCurrency = 'USD' | 'ZWG'
-export type PropertyType = 'room' | 'cottage' | 'house' | 'flat' | 'apartment' | 'townhouse'
 export type ListingStatus = 'active' | 'rented' | 'hidden'
 
 export type Listing = {
   id: string
   landlordId: string
   landlordName: string
-  landlordPhone: string
+  landlordPhone?: string
   landlordVerified?: boolean
   title: string
   description: string
@@ -32,8 +33,11 @@ export type Listing = {
   bathrooms: number
   suburb: string
   city: string
+  streetAddress: string
+  landmark?: string
   rules: string
   photos: string[]
+  photoMediums?: string[]
   photoThumbs?: string[]
   status: ListingStatus
   createdAt: Timestamp

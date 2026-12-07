@@ -4,6 +4,8 @@ import { doc, getDoc } from 'firebase/firestore'
 import { Link, useSearchParams } from 'react-router-dom'
 import { auth, db } from './firebase'
 import type { UserRole } from './types'
+import PageHeader from './components/PageHeader'
+import { Icon } from './components/Icon'
 
 function getLoginErrorMessage(error: unknown) {
   if (typeof error === 'object' && error !== null && 'code' in error) {
@@ -38,6 +40,7 @@ function Login() {
   const [password, setPassword] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [passwordVisible, setPasswordVisible] = useState(false)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -85,15 +88,16 @@ function Login() {
         <div className="relative flex h-full flex-col justify-end p-10 text-white lg:p-14">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-200">Mukoma Rent</p>
           <h2 className="mt-4 max-w-md text-4xl font-semibold leading-tight">Your next chapter starts with feeling at home.</h2>
-          <p className="mt-4 max-w-sm text-sm leading-6 text-white/80">A simpler way for Zimbabwean renters and landlords to find each other.</p>
+          <p className="mt-4 max-w-sm text-sm leading-6 text-white/80">Come back to your viewings, listings and the homes you’ve saved.</p>
         </div>
       </aside>
-      <section className="fade-up mx-auto w-full max-w-md self-center rounded-2xl border border-white/80 bg-white/85 p-6 shadow-2xl shadow-green-950/10 backdrop-blur-xl sm:p-8 md:max-w-none md:rounded-l-none md:rounded-r-3xl md:p-10">
-        <p className="text-sm font-semibold text-green-700">Mukoma Rent</p>
-        <h1 className="mt-2 text-2xl font-bold text-green-950">
-          {requestedRole ? `Log in as a ${requestedRole}` : 'Welcome back'}
-        </h1>
-        <p className="mt-2 text-sm text-gray-600">Log in to manage your rentals and viewings.</p>
+      <section className="fade-up mx-auto w-full max-w-md self-center rounded-2xl border border-white/80 bg-white/95 p-6 shadow-2xl shadow-green-950/10 sm:p-8 md:max-w-none md:rounded-l-none md:rounded-r-3xl md:p-10">
+        <PageHeader
+          compact
+          icon="key"
+          title={requestedRole ? `Log in as a ${requestedRole}` : 'Welcome back'}
+          subtitle="Sign in and pick up where you left off."
+        />
 
         <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
           <label className="block text-sm font-medium text-gray-700">
@@ -110,14 +114,20 @@ function Login() {
 
           <label className="block text-sm font-medium text-gray-700">
             Password
-            <input
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
-            />
+            <span className="relative mt-1 block">
+              <Icon name="lock" size={18} className="absolute left-3 top-3 text-slate-400" />
+              <input
+                type={passwordVisible ? 'text' : 'password'}
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-11 text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+              />
+              <button type="button" aria-label={passwordVisible ? 'Hide password' : 'Show password'} title={passwordVisible ? 'Hide password' : 'Show password'} onClick={() => setPasswordVisible((visible) => !visible)} className="absolute right-2 top-2 rounded-lg p-1 text-slate-500">
+                <Icon name={passwordVisible ? 'eye-off' : 'eye'} size={18} />
+              </button>
+            </span>
           </label>
 
           {errorMessage && (

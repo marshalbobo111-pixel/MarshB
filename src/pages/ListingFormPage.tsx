@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { doc, getDoc } from 'firebase/firestore'
 import { useParams } from 'react-router-dom'
 import { useAuth } from '../AuthContext'
-import BackButton from '../components/BackButton'
 import LoadingSpinner from '../components/LoadingSpinner'
 import ListingForm from '../components/ListingForm'
+import PageHeader from '../components/PageHeader'
 import { db } from '../firebase'
 import type { Listing } from '../types'
 
@@ -45,16 +45,15 @@ function ListingFormPage() {
   }, [id, user])
 
   if (loading) {
-    return <main className="grid min-h-[55vh] place-items-center px-4"><LoadingSpinner label="Loading listing..." /></main>
+    return <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6"><PageHeader icon="home" title="Opening your listing" subtitle="Just a moment while we get it ready." /><div className="grid min-h-[35vh] place-items-center"><LoadingSpinner label="Loading listing..." /></div></main>
   }
 
   if (errorMessage) {
-    return <p role="alert" className="mx-auto max-w-3xl p-8 text-sm text-red-700">{errorMessage}</p>
+    return <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6"><PageHeader icon="home" title="We couldn’t open this listing" subtitle="Please go back and try again." /><p role="alert" className="rounded-xl bg-white/90 p-8 text-sm text-red-700">{errorMessage}</p></main>
   }
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
-      <BackButton fallbackTo="/landlord" />
       {!id || listing ? <ListingForm listing={listing} /> : null}
     </main>
   )
